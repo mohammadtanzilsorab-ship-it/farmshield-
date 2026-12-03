@@ -1,0 +1,120 @@
+// FarmShield AI 2.0 — Prisma schema
+// Predict. Protect. Preserve.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String   @id @default(cuid())
+  name         String
+  email        String   @unique
+  passwordHash String
+  locale       String   @default("en")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  fields        Field[]
+  scans         Scan[]
+  feedback      Feedback[]
+  conversations Conversation[]
+}
+
+model Field {
+  id            String   @id @default(cuid())
+  userId        String
+  fieldName     String
+  cropType      String
+  plantingDate  DateTime
+  growthStage   String   @default("Vegetative")
+  location      String?
+  latitude      Float?
+  longitude     Float?
+  notes         String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  scans  Scan[]
+
+  @@index([userId])
+}
+
+model Scan {
+  id                 String   @id @default(cuid())
+  fieldId            String
+  userId             String
+  imagePath          String
+  thumbnailPath      String?
+  cropType           String
+  predictedClass     String?
+  confidence         Float?
+  predictionStatus   String   @default("pending") // pending|supported|uncertain|unsupported|invalid|failed
+  imageQualityStatus String   @default("pending") // pending|suitable|blurry|dark|bright|invalid|no_leaf
+  qualityMetrics     String?  // JSON string of quality measurements
+  topPredictions     String?  // JSON string of top-k predictions
+  modelVersion       String?
+  inferenceTimeMs    Int?
+  weatherContext     String?  // JSON string of weather snapshot
+  createdAt          DateTime @default(now())
+
+  field    Field     @relation(fields: [fieldId], references: [id], onDelete: Cascade)
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  advisory Advisory?
+
+  @@index([fieldId])
+  @@index([userId])
+  @@index([createdAt])
+}
+
+model Advisory {
+  id              String   @id @default(cuid())
+  scanId           String   @unique
+  advisoryStatus  String   @default("info") // info|warning|watch|expert|unsupported
+  recommendation  String
+  preventiveMeasures String?
+  sourceReferences String   // JSON string of source objects
+  createdAt       DateTime @default(now())
+
+  scan Scan @relation(fields: [scanId], references: [id], onDelete: Cascade)
+
+  @@index([scanId])
+}
+
+model Feedback {
+  id        String   @id @default(cuid())
+  userId    String?
+  scanId    String?
+  category  String   // bug|suggestion|incorrect_prediction|other
+  message   String
+  createdAt DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([scanId])
+}
+
+model Conversation {
+  id                          String   @id @default(cuid())
+  userId                      String?
+  fieldId                     String?
+  scanId                      String?
+  locale                      String   @default("en") // en|kn
+  userMessage                 String
+  assistantReply              String
+  expertConsultationRecommended Boolean @default(false)
+  usedFallback                Boolean  @default(false)
+  sources                     String   @default("[]") // JSON string
+  createdAt                   DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([userId])
+  @@index([fieldId])
+  @@index([createdAt])
+}
